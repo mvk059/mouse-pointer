@@ -1,0 +1,318 @@
+'use strict';
+
+// ─── Utility ──────────────────────────────────────────────────────────────────
+function rand(min, max) { return min + Math.random() * (max - min); }
+function randInt(min, max) { return Math.floor(rand(min, max + 1)); }
+
+// ─── Canvas ───────────────────────────────────────────────────────────────────
+const canvas = document.getElementById('canvas');
+const ctx    = canvas.getContext('2d');
+
+function resize() {
+  canvas.width  = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ─── Effects config ───────────────────────────────────────────────────────────
+const EFFECTS = [
+  'Rainbow Trail',
+  'Floating Numbers',
+  'Sparkles',
+  'Emoji Explosion',
+  'Gravity Particles',
+];
+
+// Per-effect fill alpha for the "clear" step.
+// Values < 1 create a ghost trail (old frames bleed through).
+// 1 = full clear each frame (crisp, no trail).
+const TRAIL_ALPHA = [0.15, 1, 0.2, 1, 1];
+
+let effectIndex = 0;
+
+const effectNameEl = document.getElementById('effect-name');
+const hintEl       = document.getElementById('hint');
+
+hintEl.textContent = ('ontouchstart' in window) ? 'tap to switch' : 'click to switch';
+
+// ─── Particle pool ────────────────────────────────────────────────────────────
+const MAX_P   = 20;
+let particles = [];
+
+function addParticle(p) {
+  if (particles.length >= MAX_P) particles.shift(); // evict oldest
+  particles.push(p);
+}
+
+// ─── Shared state ─────────────────────────────────────────────────────────────
+let hue = 0; // rolling hue for rainbow / gravity
+
+// ─── Spawn: Rainbow Trail ─────────────────────────────────────────────────────
+function spawnRainbow(x, y) {
+  hue = (hue + 5) % 360;
+  for (let i = 0; i < 2; i++) {
+    addParticle({
+      kind:     'circle',
+      x:        x + rand(-6, 6),
+      y:        y + rand(-6, 6),
+      vx:       rand(-1, 1),
+      vy:       rand(-1, 1),
+      radius:   rand(5, 9),
+      color:    `hsl(${(hue + i * 30) % 360}, 100%, 60%)`,
+      frame:    0,
+      maxFrame: rand(40, 60),
+    });
+  }
+}
+
+// ─── Spawn: Floating Numbers ──────────────────────────────────────────────────
+function spawnNumbers(x, y) {
+  addParticle({
+    kind:     'text',
+    x,
+    y,
+    vx:       rand(-0.5, 0.5),
+    vy:       rand(-2, -1),
+    text:     String(randInt(0, 9)),
+    fontSize: randInt(14, 26),
+    color:    `hsl(${rand(0, 360)}, 80%, 70%)`,
+    frame:    0,
+    maxFrame: rand(50, 70),
+  });
+}
+
+// ─── Spawn: Sparkles ──────────────────────────────────────────────────────────
+function spawnSparkles(x, y) {
+  for (let i = 0; i < 2; i++) {
+    const angle = rand(0, Math.PI * 2);
+    const speed = rand(0.5, 2);
+    addParticle({
+      kind:     'sparkle',
+      x:        x + rand(-8, 8),
+      y:        y + rand(-8, 8),
+      vx:       Math.cos(angle) * speed,
+      vy:       Math.sin(angle) * speed,
+      size:     rand(4, 8),
+      color:    `hsl(${rand(40, 80)}, 100%, 80%)`,
+      frame:    0,
+      maxFrame: rand(30, 50),
+    });
+  }
+}
+
+// ─── Spawn: Emoji Explosion ───────────────────────────────────────────────────
+const EMOJIS = ['🌟', '✨', '💥', '🎉', '🔥', '🌈', '⚡', '🍀'];
+
+function spawnEmoji(x, y) {
+  for (let i = 0; i < 2; i++) {
+    const angle = rand(0, Math.PI * 2);
+    const speed = rand(1, 3);
+    addParticle({
+      kind:     'emoji',
+      x,
+      y,
+      vx:       Math.cos(angle) * speed,
+      vy:       Math.sin(angle) * speed - rand(0.5, 1.5),
+      emoji:    EMOJIS[randInt(0, EMOJIS.length - 1)],
+      fontSize: randInt(18, 28),
+      frame:    0,
+      maxFrame: rand(40, 60),
+    });
+  }
+}
+
+// ─── Spawn: Gravity Particles ─────────────────────────────────────────────────
+function spawnGravity(x, y) {
+  hue = (hue + 8) % 360;
+  for (let i = 0; i < 2; i++) {
+    addParticle({
+      kind:     'square',
+      x:        x + rand(-4, 4),
+      y,
+      vx:       rand(-2, 2),
+      vy:       rand(-5, -2),
+      gravity:  0.15,
+      size:     5,
+      color:    `hsl(${(hue + i * 50) % 360}, 100%, 60%)`,
+      frame:    0,
+      maxFrame: 100,
+    });
+  }
+}
+
+const SPAWNERS = [
+  spawnRainbow,
+  spawnNumbers,
+  spawnSparkles,
+  spawnEmoji,
+  spawnGravity,
+];
+
+// ─── Throttled spawn entry-point ──────────────────────────────────────────────
+let lastSpawnMs = 0;
+
+function spawnAt(x, y) {
+  const now = performance.now();
+  if (now - lastSpawnMs < 16) return; // ~1 spawn per frame
+  lastSpawnMs = now;
+  SPAWNERS[effectIndex](x, y);
+}
+
+// ─── Particle update ──────────────────────────────────────────────────────────
+function updateParticle(p) {
+  p.x += p.vx;
+  p.y += p.vy;
+  if (p.gravity) p.vy += p.gravity;
+  p.frame++;
+}
+
+// ─── Particle draw ────────────────────────────────────────────────────────────
+function drawParticle(p) {
+  const t = p.frame / p.maxFrame; // 0 → 1
+  ctx.save();
+  ctx.globalAlpha = 1 - t;
+
+  switch (p.kind) {
+    case 'circle':
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius * (1 - t * 0.4), 0, Math.PI * 2);
+      ctx.fillStyle   = p.color;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur  = 12;
+      ctx.fill();
+      break;
+
+    case 'text':
+      ctx.font         = `${p.fontSize}px SpaceMono, monospace`;
+      ctx.fillStyle    = p.color;
+      ctx.shadowColor  = p.color;
+      ctx.shadowBlur   = 10;
+      ctx.textAlign    = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(p.text, p.x, p.y);
+      break;
+
+    case 'sparkle': {
+      const s = p.size * (1 - t * 0.4);
+      const d = s * 0.65;
+      ctx.strokeStyle = p.color;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur  = 14;
+      ctx.lineWidth   = 1.5;
+      ctx.beginPath();
+      // horizontal + vertical arms
+      ctx.moveTo(p.x - s, p.y); ctx.lineTo(p.x + s, p.y);
+      ctx.moveTo(p.x, p.y - s); ctx.lineTo(p.x, p.y + s);
+      // diagonal arms
+      ctx.moveTo(p.x - d, p.y - d); ctx.lineTo(p.x + d, p.y + d);
+      ctx.moveTo(p.x + d, p.y - d); ctx.lineTo(p.x - d, p.y + d);
+      ctx.stroke();
+      break;
+    }
+
+    case 'emoji':
+      ctx.font         = `${p.fontSize}px serif`;
+      ctx.textAlign    = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(p.emoji, p.x, p.y);
+      break;
+
+    case 'square':
+      ctx.fillStyle   = p.color;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur  = 8;
+      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      break;
+  }
+
+  ctx.restore();
+}
+
+// ─── Render loop ──────────────────────────────────────────────────────────────
+let mouseX = null;
+let mouseY = null;
+
+function loop() {
+  // Clear or smear the previous frame
+  const ta = TRAIL_ALPHA[effectIndex];
+  if (ta >= 1) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  } else {
+    ctx.fillStyle = `rgba(13, 13, 13, ${ta})`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  // Update, cull off-screen / dead particles, then draw survivors
+  particles = particles.filter(p => {
+    updateParticle(p);
+    const offScreen = p.x < -80 || p.x > canvas.width + 80
+                   || p.y < -100 || p.y > canvas.height + 40;
+    if (p.frame < p.maxFrame && !offScreen) {
+      drawParticle(p);
+      return true;
+    }
+    return false;
+  });
+
+  // Subtle cursor dot so users always know where they are
+  if (mouseX !== null) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(mouseX, mouseY, 3, 0, Math.PI * 2);
+    ctx.fillStyle   = 'rgba(255, 255, 255, 0.35)';
+    ctx.shadowColor = 'rgba(255, 255, 255, 0.5)';
+    ctx.shadowBlur  = 6;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  requestAnimationFrame(loop);
+}
+
+loop();
+
+// ─── Effect cycling ───────────────────────────────────────────────────────────
+function cycleEffect() {
+  effectIndex = (effectIndex + 1) % EFFECTS.length;
+  particles   = []; // clear current particles for a clean transition
+
+  effectNameEl.style.opacity = '0';
+  setTimeout(() => {
+    effectNameEl.textContent   = EFFECTS[effectIndex];
+    effectNameEl.style.opacity = '1';
+  }, 150);
+}
+
+// ─── Input: mouse ─────────────────────────────────────────────────────────────
+window.addEventListener('mousemove', e => {
+  mouseX = e.clientX;
+  mouseY = e.clientY;
+  spawnAt(mouseX, mouseY);
+});
+
+window.addEventListener('mouseleave', () => {
+  mouseX = null;
+  mouseY = null;
+});
+
+window.addEventListener('click', cycleEffect);
+
+// ─── Input: touch ─────────────────────────────────────────────────────────────
+// Track whether the finger moved to distinguish a tap (cycle) from a drag (draw)
+let touchMoved = false;
+
+window.addEventListener('touchstart', () => {
+  touchMoved = false;
+}, { passive: true });
+
+window.addEventListener('touchmove', e => {
+  e.preventDefault(); // prevent page scroll while drawing
+  touchMoved = true;
+  const t = e.touches[0];
+  spawnAt(t.clientX, t.clientY);
+}, { passive: false });
+
+window.addEventListener('touchend', () => {
+  if (!touchMoved) cycleEffect();
+}, { passive: true });

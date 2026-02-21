@@ -1,0 +1,51 @@
+@font-face {
+  font-family: 'SpaceMono';
+  src: url('SpaceMono-Regular.ttf') format('truetype');
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: #0d0d0d;
+  overflow: hidden;
+  cursor: none;
+}
+
+canvas {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: block;
+}
+
+#ui {
+  position: fixed;
+  top: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+}
+
+#effect-name {
+  font-family: 'SpaceMono', monospace;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.75);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  transition: opacity 0.15s ease;
+}
+
+#hint {
+  font-family: 'SpaceMono', monospace;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.25);
+  letter-spacing: 1px;
+  margin-top: 5px;
+}

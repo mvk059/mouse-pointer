@@ -105,7 +105,7 @@ function spawnSparkles(x, y) {
 const EMOJIS = ['🌟', '✨', '💥', '🎉', '🔥', '🌈', '⚡', '🍀'];
 
 function spawnEmoji(x, y) {
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < 3; i++) {
     const angle = rand(0, Math.PI * 2);
     const speed = rand(1, 3);
     addParticle({
@@ -115,9 +115,9 @@ function spawnEmoji(x, y) {
       vx:       Math.cos(angle) * speed,
       vy:       Math.sin(angle) * speed - rand(0.5, 1.5),
       emoji:    EMOJIS[randInt(0, EMOJIS.length - 1)],
-      fontSize: randInt(18, 28),
+      fontSize: randInt(28, 44),
       frame:    0,
-      maxFrame: rand(40, 60),
+      maxFrame: rand(50, 80),
     });
   }
 }
@@ -215,6 +215,9 @@ function drawParticle(p) {
       ctx.font         = `${p.fontSize}px serif`;
       ctx.textAlign    = 'center';
       ctx.textBaseline = 'middle';
+      ctx.shadowColor  = 'rgba(255, 255, 255, 0.8)';
+      ctx.shadowBlur   = 16;
+      ctx.globalAlpha  = t < 0.4 ? 1 : Math.pow(1 - (t - 0.4) / 0.6, 2);
       ctx.fillText(p.emoji, p.x, p.y);
       break;
 

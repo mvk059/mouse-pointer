@@ -17,12 +17,12 @@ window.addEventListener('resize', resize);
 
 // ─── Effects config ───────────────────────────────────────────────────────────
 const EFFECTS = [
+  'Water Ripples',
   'Rainbow Trail',
   'Floating Numbers',
   'Sparkles',
   'Emoji Explosion',
   'Gravity Particles',
-  'Water Ripples',
   'Confetti',
   'Fireworks Burst',
   'Neon Pulse',
@@ -35,7 +35,7 @@ const EFFECTS = [
 // Per-effect fill alpha for the "clear" step.
 // Values < 1 create a ghost trail (old frames bleed through).
 // 1 = full clear each frame (crisp, no trail).
-const TRAIL_ALPHA = [0.15, 1, 0.2, 1, 1, 1, 1, 0.12, 1, 0.06, 1, 1, 0.18];
+const TRAIL_ALPHA = [1, 0.15, 1, 0.2, 1, 1, 1, 0.12, 1, 0.06, 1, 1, 0.18];
 
 let effectIndex = 0;
 
@@ -496,6 +496,7 @@ function drawParticle(p) {
 // ─── Render loop ──────────────────────────────────────────────────────────────
 let mouseX = null;
 let mouseY = null;
+let idleActive = true;
 
 function loop() {
   // Clear or smear the previous frame
@@ -531,6 +532,19 @@ function loop() {
     ctx.restore();
   }
 
+  // Always-on spawning: emit at last cursor position without needing mouse movement
+  if (mouseX !== null) spawnAt(mouseX, mouseY);
+
+  // Mobile idle drift: Lissajous path wanders organically until user touches
+  if (idleActive) {
+    const t  = Date.now();
+    const cx = canvas.width  / 2;
+    const cy = canvas.height / 2;
+    const idleX = cx + Math.sin(t * 0.0007) * cx * 0.6;
+    const idleY = cy + Math.sin(t * 0.0011) * cy * 0.6;
+    spawnAt(idleX, idleY);
+  }
+
   requestAnimationFrame(loop);
 }
 
@@ -550,12 +564,14 @@ function cycleEffect() {
 
 // ─── Input: mouse ─────────────────────────────────────────────────────────────
 window.addEventListener('mousemove', e => {
+  idleActive = false;
   mouseX = e.clientX;
   mouseY = e.clientY;
   spawnAt(mouseX, mouseY);
 });
 
 window.addEventListener('mouseleave', () => {
+  idleActive = true;
   mouseX = null;
   mouseY = null;
 });
@@ -567,7 +583,8 @@ window.addEventListener('click', cycleEffect);
 let touchMoved = false;
 
 window.addEventListener('touchstart', () => {
-  touchMoved = false;
+  touchMoved  = false;
+  idleActive  = false;
 }, { passive: true });
 
 window.addEventListener('touchmove', e => {
